@@ -1,0 +1,165 @@
+<!DOCTYPE html><html><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LafzPay</title><style>
+body{font-family:Arial;background:#eef7f2;margin:0;padding:16px}
+.box{max-width:460px;margin:auto;background:#fff;padding:20px;border-radius:16px}
+h1,h3{color:#087f4d;text-align:center}
+input,button,select{width:100%;padding:12px;margin:6px 0;border-radius:10px;border:1px solid #ccc;box-sizing:border-box;font-size:15px}
+button{background:#087f4d;color:#fff;border:0;font-weight:bold}
+.alt{background:#fff;color:#087f4d}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.balance{background:#087f4d;color:#fff;padding:20px;border-radius:14px;text-align:center;font-size:28px;font-weight:bold}
+.small{color:#666;text-align:center;font-size:14px}
+.panel{display:none;border-top:1px solid #ddd;margin-top:14px;padding-top:8px}
+.bar{background:#087f4d;height:14px;border-radius:6px;margin:3px 0}
+</style></head><body><div class="box"><h1>LafzPay</h1>
+<div id="auth">
+<input id="name" placeholder="Apna naam">
+<input id="phone" placeholder="Mobile number" inputmode="numeric">
+<input id="pass" type="password" placeholder="Password">
+<button onclick="signup()">Naya Account Banao</button>
+<button class="alt" onclick="login()">Login Karo</button>
+<p class="small">Demo app, paisa asal nahi</p></div>
+<div id="app" style="display:none">
+<p class="small" id="who"></p>
+<div class="balance">Rs <span id="bal">0</span></div>
+<p class="small">Savings: Rs <span id="sav">0</span></p>
+<div class="grid">
+<button onclick="openP('pSend')">💸 Send</button>
+<button onclick="openP('pReq')">🙏 Request</button>
+<button onclick="openP('pLoad')">📱 Mobile Load</button>
+<button onclick="openP('pBill')">🧾 Bill Pay</button>
+<button onclick="openP('pSave')">🏦 Savings</button>
+<button onclick="openP('pCom')">👥 Committee</button>
+</div>
+<div id="pSend" class="panel"><h3>Send Money</h3>
+<input id="toPhone" placeholder="Us ka number"><input id="amount" type="number" placeholder="Raqam">
+<button onclick="sendMoney()">Bhejo</button></div>
+<div id="pReq" class="panel"><h3>Request Money</h3>
+<input id="reqPhone" placeholder="Kis se mangna hai, number"><input id="reqAmt" type="number" placeholder="Raqam">
+<button onclick="requestMoney()">Request Bhejo</button>
+<h3>Aayi Hui Requests</h3><ul id="reqList"></ul></div>
+<div id="pLoad" class="panel"><h3>Mobile Load</h3>
+<select id="network"><option>Jazz</option><option>Telenor</option><option>Zong</option><option>Ufone</option></select>
+<input id="loadPhone" placeholder="Number"><input id="loadAmt" type="number" placeholder="Raqam">
+<button onclick="payService('Load')">Load Karo</button></div>
+<div id="pBill" class="panel"><h3>Bill Pay</h3>
+<select id="billType"><option>Bijli</option><option>Gas</option><option>Pani</option><option>Internet</option></select>
+<input id="billRef" placeholder="Reference number"><input id="billAmt" type="number" placeholder="Raqam">
+<button onclick="payService('Bill')">Bill Bharo</button></div>
+<div id="pSave" class="panel"><h3>Savings</h3>
+<input id="saveAmt" type="number" placeholder="Raqam">
+<button onclick="moveSavings(1)">Savings Me Dalo</button>
+<button class="alt" onclick="moveSavings(-1)">Savings Se Nikalo</button></div>
+<div id="pCom" class="panel"><h3>Committee</h3>
+<input id="comName" placeholder="Committee ka naam">
+<input id="comAmt" type="number" placeholder="Mahana qist">
+<input id="comMembers" placeholder="Members ke number, comma se">
+<button onclick="makeCommittee()">Committee Banao</button>
+<ul id="comList"></ul></div>
+<h3>History</h3><div id="graph"></div><ul id="history"></ul>
+<button class="alt" onclick="logout()">Logout</button></div>
+<p class="small" id="msg"></p></div><script type="module">
+import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import{getAuth,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,onAuthStateChanged}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import{getFirestore,doc,setDoc,updateDoc,collection,query,where,getDocs,addDoc,onSnapshot,runTransaction,serverTimestamp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const cfg={apiKey:"AIzaSyCNULnxEWGwJTVlb9GLBgpnZyAmORArYDo",authDomain:"lafzpay.firebaseapp.com",projectId:"lafzpay",storageBucket:"lafzpay.firebasestorage.app",messagingSenderId:"878079118657",appId:"1:878079118657:web:623e94072d23d8162e25c0"};
+const app=initializeApp(cfg),auth=getAuth(app),db=getFirestore(app);
+let me=null,myData=null;const $=i=>document.getElementById(i);
+const clean=p=>p.replace(/\D/g,""),emailOf=p=>clean(p)+"@lafzpay.app";
+const show=t=>$("msg").textContent=t;
+window.openP=id=>{document.querySelectorAll(".panel").forEach(p=>p.style.display="none");$(id).style.display="block";};
+window.signup=async()=>{try{
+const name=$("name").value.trim(),phone=clean($("phone").value);
+if(!name||phone.length<10)return show("Naam aur sahi number likho");
+if(!(await getDocs(query(collection(db,"users"),where("phone","==",phone)))).empty)return show("Ye number pehle se hai");
+const r=await createUserWithEmailAndPassword(auth,emailOf(phone),$("pass").value);
+await setDoc(doc(db,"users",r.user.uid),{name,phone,balance:25000,savings:0});
+show("Account ban gaya");}catch(e){show(e.message)}};
+window.login=async()=>{try{await signInWithEmailAndPassword(auth,emailOf($("phone").value),$("pass").value)}catch(e){show("Number ya password ghalat hai")}};
+window.logout=()=>signOut(auth);
+onAuthStateChanged(auth,user=>{me=user;
+$("auth").style.display=user?"none":"block";
+$("app").style.display=user?"block":"none";if(!user)return;
+onSnapshot(doc(db,"users",user.uid),s=>{myData=s.data();if(!myData)return;
+$("who").textContent=myData.name+" • "+myData.phone;
+$("bal").textContent=myData.balance.toLocaleString();
+$("sav").textContent=(myData.savings||0).toLocaleString();});
+loadHistory();loadRequests();loadCommittees();});
+async function findUser(phone){
+const s=await getDocs(query(collection(db,"users"),where("phone","==",clean(phone))));
+return s.empty?null:s.docs[0];}
+async function addTx(to,toName,amount,label){
+await addDoc(collection(db,"transactions"),{from:me.uid,to:to||"",fromName:myData.name,toName,amount,label,time:serverTimestamp()});}window.sendMoney=async()=>{try{
+const amount=Number($("amount").value),other=await findUser($("toPhone").value);
+if(amount<=0||!other)return show("Raqam ya number ghalat hai");
+if(other.id===me.uid)return show("Apne aap ko nahi bhej sakte");
+await transfer(other,amount);await addTx(other.id,other.data().name,amount,"Send");
+show("Bhej diya "+other.data().name+" ko");loadHistory();
+}catch(e){show(e.message)}};
+async function transfer(other,amount){
+await runTransaction(db,async t=>{
+const mine=await t.get(doc(db,"users",me.uid));
+const theirs=await t.get(doc(db,"users",other.id));
+if(mine.data().balance<amount)throw new Error("Balance kam hai");
+t.update(doc(db,"users",me.uid),{balance:mine.data().balance-amount});
+t.update(doc(db,"users",other.id),{balance:theirs.data().balance+amount});});}
+window.requestMoney=async()=>{try{
+const amount=Number($("reqAmt").value),other=await findUser($("reqPhone").value);
+if(amount<=0||!other)return show("Raqam ya number ghalat hai");
+await addDoc(collection(db,"requests"),{from:me.uid,fromName:myData.name,to:other.id,amount,status:"pending",time:serverTimestamp()});
+show("Request bhej di "+other.data().name+" ko");
+}catch(e){show(e.message)}};
+async function loadRequests(){
+const s=await getDocs(query(collection(db,"requests"),where("to","==",me.uid),where("status","==","pending")));
+$("reqList").innerHTML="";s.forEach(d=>{const r=d.data();
+const li=document.createElement("li");
+li.textContent=r.fromName+" ne Rs "+r.amount+" mange ";
+const b=document.createElement("button");b.textContent="Accept Karo";
+b.onclick=async()=>{try{
+const other={id:r.from};
+await transfer(other,r.amount);
+await updateDoc(doc(db,"requests",d.id),{status:"paid"});
+await addTx(r.from,r.fromName,r.amount,"Request Paid");
+show("Request ke paisay bhej diye");loadRequests();loadHistory();
+}catch(e){show(e.message)}};
+li.appendChild(b);$("reqList").appendChild(li);});}
+window.payService=async kind=>{try{
+const amount=Number(kind=="Load"?$("loadAmt").value:$("billAmt").value);
+const label=kind=="Load"?$("network").value+" Load":$("billType").value+" Bill";
+if(amount<=0)return show("Sahi raqam likho");
+await runTransaction(db,async t=>{
+const mine=await t.get(doc(db,"users",me.uid));
+if(mine.data().balance<amount)throw new Error("Balance kam hai");
+t.update(doc(db,"users",me.uid),{balance:mine.data().balance-amount});});
+await addTx("",label,amount,label);
+show(label+" ho gaya, Rs "+amount);loadHistory();
+}catch(e){show(e.message)}};window.moveSavings=async dir=>{try{
+const amount=Number($("saveAmt").value);if(amount<=0)return show("Sahi raqam likho");
+await runTransaction(db,async t=>{
+const mine=await t.get(doc(db,"users",me.uid)),d=mine.data();
+if(dir>0&&d.balance<amount)throw new Error("Balance kam hai");
+if(dir<0&&(d.savings||0)<amount)throw new Error("Savings kam hai");
+t.update(doc(db,"users",me.uid),{balance:d.balance-dir*amount,savings:(d.savings||0)+dir*amount});});
+show(dir>0?"Savings me dal diya":"Savings se nikal liya");
+}catch(e){show(e.message)}};
+window.makeCommittee=async()=>{try{
+const name=$("comName").value.trim(),amount=Number($("comAmt").value);
+if(!name||amount<=0)return show("Naam aur qist likho");
+await addDoc(collection(db,"committees"),{owner:me.uid,name,amount,members:$("comMembers").value,time:serverTimestamp()});
+show("Committee ban gayi");loadCommittees();
+}catch(e){show(e.message)}};
+async function loadCommittees(){
+const s=await getDocs(query(collection(db,"committees"),where("owner","==",me.uid)));
+$("comList").innerHTML="";s.forEach(d=>{const c=d.data();
+$("comList").innerHTML+="<li>"+c.name+" • Rs "+c.amount+"/mahina • "+c.members+"</li>";});}
+async function loadHistory(){
+const a=await getDocs(query(collection(db,"transactions"),where("from","==",me.uid)));
+const b=await getDocs(query(collection(db,"transactions"),where("to","==",me.uid)));
+let rows=[];a.forEach(d=>rows.push({...d.data(),dir:"-"}));
+b.forEach(d=>rows.push({...d.data(),dir:"+"}));
+rows.sort((x,y)=>(y.time?.seconds||0)-(x.time?.seconds||0));
+$("history").innerHTML=rows.map(r=>"<li>"+r.dir+" Rs "+r.amount+" • "+(r.label||"Send")+" • "+(r.dir=="-"?r.toName:r.fromName)+"</li>").join("")||"<li>Abhi kuch nahi</li>";
+const max=Math.max(...rows.map(r=>r.amount),1);
+$("graph").innerHTML=rows.slice(0,5).map(r=>"<div class='bar' style='width:"+Math.round(r.amount/max*100)+"%'></div>").join("");}
+</script></body></html>
