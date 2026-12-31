@@ -1,0 +1,76 @@
+<!DOCTYPE html><html><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LafzPay</title><style>
+body{font-family:Arial;background:#eef7f2;margin:0;padding:20px}
+.box{max-width:420px;margin:auto;background:#fff;padding:24px;border-radius:16px}
+h1{color:#087f4d;text-align:center}
+input,button{width:100%;padding:13px;margin:7px 0;border-radius:10px;border:1px solid #ccc;box-sizing:border-box;font-size:16px}
+button{background:#087f4d;color:#fff;border:0;font-weight:bold}
+.alt{background:#fff;color:#087f4d}
+.balance{background:#087f4d;color:#fff;padding:20px;border-radius:14px;text-align:center;font-size:28px;font-weight:bold}
+.small{color:#666;text-align:center}
+</style></head><body><div class="box"><h1>LafzPay</h1>
+<div id="auth">
+<input id="name" placeholder="Apna naam">
+<input id="phone" placeholder="Mobile number" inputmode="numeric">
+<input id="pass" type="password" placeholder="Password">
+<button onclick="signup()">Naya Account Banao</button>
+<button class="alt" onclick="login()">Login Karo</button>
+<p class="small">Demo app, paisa asal nahi</p></div>
+<div id="app" style="display:none">
+<p class="small" id="who"></p>
+<div class="balance">Rs <span id="bal">0</span></div>
+<h3>Paisa Bhejo</h3>
+<input id="toPhone" placeholder="Us ka number" inputmode="numeric">
+<input id="amount" type="number" placeholder="Raqam Rs">
+<button onclick="sendMoney()">Bhejo</button>
+<h3>History</h3><ul id="history"></ul>
+<button class="alt" onclick="logout()">Logout</button></div>
+<p class="small" id="msg"></p></div><script type="module">
+import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import{getAuth,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,onAuthStateChanged}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import{getFirestore,doc,setDoc,collection,query,where,getDocs,addDoc,onSnapshot,runTransaction,serverTimestamp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const cfg={apiKey:"AIzaSyCNULnxEWGwJTVlb9GLBgpnZyAmORArYDo",authDomain:"lafzpay.firebaseapp.com",projectId:"lafzpay",storageBucket:"lafzpay.firebasestorage.app",messagingSenderId:"878079118657",appId:"1:878079118657:web:623e94072d23d8162e25c0"};
+const app=initializeApp(cfg),auth=getAuth(app),db=getFirestore(app);
+let me=null,myData=null;const $=i=>document.getElementById(i);
+const clean=p=>p.replace(/\D/g,""),emailOf=p=>clean(p)+"@lafzpay.app";
+const show=t=>$("msg").textContent=t;
+window.signup=async()=>{try{
+const name=$("name").value.trim(),phone=clean($("phone").value);
+if(!name||phone.length<10)return show("Naam aur sahi number likho");
+const q=query(collection(db,"users"),where("phone","==",phone));
+if(!(await getDocs(q)).empty)return show("Ye number pehle se hai");
+const r=await createUserWithEmailAndPassword(auth,emailOf(phone),$("pass").value);
+await setDoc(doc(db,"users",r.user.uid),{name,phone,balance:25000});
+show("Account ban gaya");}catch(e){show(e.message)}};
+window.login=async()=>{try{await signInWithEmailAndPassword(auth,emailOf($("phone").value),$("pass").value)}catch(e){show("Number ya password ghalat hai")}};
+window.logout=()=>signOut(auth);
+onAuthStateChanged(auth,user=>{me=user;
+$("auth").style.display=user?"none":"block";
+$("app").style.display=user?"block":"none";if(!user)return;
+onSnapshot(doc(db,"users",user.uid),s=>{myData=s.data();if(!myData)return;
+$("who").textContent=myData.name+" "+myData.phone;
+$("bal").textContent=myData.balance.toLocaleString();});loadHistory();});async function loadHistory(){
+const a=await getDocs(query(collection(db,"transactions"),where("from","==",me.uid)));
+const b=await getDocs(query(collection(db,"transactions"),where("to","==",me.uid)));
+let rows=[];a.forEach(d=>rows.push({...d.data(),dir:"-"}));
+b.forEach(d=>rows.push({...d.data(),dir:"+"}));
+rows.sort((x,y)=>(y.time?.seconds||0)-(x.time?.seconds||0));
+$("history").innerHTML=rows.map(r=>"<li>"+r.dir+" Rs "+r.amount+" "+(r.dir=="-"?"to "+r.toName:"from "+r.fromName)+"</li>").join("")||"<li>Abhi kuch nahi</li>";}
+window.sendMoney=async()=>{try{
+const phone=clean($("toPhone").value),amount=Number($("amount").value);
+if(amount<=0)return show("Sahi raqam likho");
+if(phone===myData.phone)return show("Apne aap ko nahi bhej sakte");
+const snap=await getDocs(query(collection(db,"users"),where("phone","==",phone)));
+if(snap.empty)return show("Is number ka account nahi hai");
+const other=snap.docs[0];
+await runTransaction(db,async t=>{
+const mine=await t.get(doc(db,"users",me.uid));
+const theirs=await t.get(doc(db,"users",other.id));
+if(mine.data().balance<amount)throw new Error("Balance kam hai");
+t.update(doc(db,"users",me.uid),{balance:mine.data().balance-amount});
+t.update(doc(db,"users",other.id),{balance:theirs.data().balance+amount});});
+await addDoc(collection(db,"transactions"),{from:me.uid,to:other.id,fromName:myData.name,toName:other.data().name,amount,time:serverTimestamp()});
+show("Bhej diya "+other.data().name+" ko");loadHistory();
+}catch(e){show(e.message)}};
+</script></body></html>
